@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
+import "@openzeppelin/contracts/access/AccessControl.sol";
+import "@openzeppelin/contracts/security/Pausable.sol";
+
+/**
+ * @title BankitStablecoin
+ * @dev Implementation of the Atomic Cash-to-Mint (ACM) Protocol for Awittivations LLC.
+ */
+contract BankitStablecoin is ERC20, AccessControl, Pausable {
+    bytes32 public constant ROUTER_ROLE = keccak256("ROUTER_ROLE");
+    bytes32 public constant COMPLIANCE_ROLE = keccak256("COMPLIANCE_ROLE");
+
+    event AtomicMint(address indexed user, uint256 amount, string referenceId);
+    event AtomicBurn(address indexed user, uint256 amount, string referenceId);
+
+    constructor() ERC20("Bankit Dollar", "BKD") {
+        _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
+    }
+
+    /**
+     * @notice Mints tokens after a physical cash deposit is verified by the ULR.
+     * @param to The user's wallet address.
+     * @param amount The amount to mint (adjusted for decimals).
+     * @param referenceId The ID from the physical deposit receipt.
+     */
+    function mint(address to, uint256 amount, string calldata referenceId) 
+        external 
+        onlyRole(ROUTER_ROLE) 
+        whenNotPaused 
+    {
+        _mint(to, amount);
+        emit AtomicMint(to, amount, referenceId);
+    }
+
+    /**
+     * @notice Burns tokens when a user requests a cash-out via the ULR.
+     */
+    function burn(address from, uint256 amount, string calldata referenceId) 
+        external 
+        onlyRole(ROUTER_ROLE) 
+    {
+        _burn(from, amount);
+        emit AtomicBurn(from, amount, referenceId);
+    }
+
+    // Emergency controls for regulatory compliance
+    function pause() external onlyRole(DEFAULT_ADMIN_ROLE) {
+        _pause();
+    }
+
+    function unpause() external onlyRole(DEFAULT_ADMIN_ROLE) {
+        _unpause();
+    }
+}
