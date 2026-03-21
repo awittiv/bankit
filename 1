@@ -8,20 +8,30 @@ import "@openzeppelin/contracts/security/Pausable.sol";
 /**
  * @title BankitStablecoin
  * @dev Implementation of the Atomic Cash-to-Mint (ACM) Protocol for Awittivations LLC.
+ * Updated to align with the Guiding and Establishing National Innovation for U.S. Stablecoins Act (GENIUS Act) of 2026.
  */
 contract BankitStablecoin is ERC20, AccessControl, Pausable {
     bytes32 public constant ROUTER_ROLE = keccak256("ROUTER_ROLE");
     bytes32 public constant COMPLIANCE_ROLE = keccak256("COMPLIANCE_ROLE");
+    bytes32 public constant RESERVE_MANAGER_ROLE = keccak256("RESERVE_MANAGER_ROLE");
+
+    // GENIUS Act Compliance: Track reserve ratio and redemption standards
+    uint256 public totalReserves;
+    bool public redemptionEnabled = true;
 
     event AtomicMint(address indexed user, uint256 amount, string referenceId);
     event AtomicBurn(address indexed user, uint256 amount, string referenceId);
+    event ReservesUpdated(uint256 newReserveAmount);
+    event RedemptionStatusChanged(bool status);
 
     constructor() ERC20("Bankit Dollar", "BKD") {
         _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
+        _grantRole(COMPLIANCE_ROLE, msg.sender);
     }
 
     /**
      * @notice Mints tokens after a physical cash deposit is verified by the ULR.
+     * @dev GENIUS Act requires 1:1 reserve backing before minting.
      * @param to The user's wallet address.
      * @param amount The amount to mint (adjusted for decimals).
      * @param referenceId The ID from the physical deposit receipt.
@@ -31,27 +41,48 @@ contract BankitStablecoin is ERC20, AccessControl, Pausable {
         onlyRole(ROUTER_ROLE) 
         whenNotPaused 
     {
+        require(totalReserves >= totalSupply() + amount, "GENIUS Act: Insufficient reserves for minting");
         _mint(to, amount);
         emit AtomicMint(to, amount, referenceId);
     }
 
     /**
      * @notice Burns tokens when a user requests a cash-out via the ULR.
+     * @dev GENIUS Act requires clear redemption standards.
      */
     function burn(address from, uint256 amount, string calldata referenceId) 
         external 
         onlyRole(ROUTER_ROLE) 
     {
+        require(redemptionEnabled, "GENIUS Act: Redemptions are currently suspended");
         _burn(from, amount);
         emit AtomicBurn(from, amount, referenceId);
     }
 
+    /**
+     * @notice Updates the total fiat reserves held off-chain.
+     * @dev Required for GENIUS Act transparency and reserve requirements.
+     */
+    function updateReserves(uint256 _newReserveAmount) external onlyRole(RESERVE_MANAGER_ROLE) {
+        totalReserves = _newReserveAmount;
+        emit ReservesUpdated(_newReserveAmount);
+    }
+
+    /**
+     * @notice Toggles the ability to redeem tokens for fiat.
+     * @dev Emergency control for regulatory compliance under the GENIUS Act.
+     */
+    function toggleRedemption(bool _status) external onlyRole(COMPLIANCE_ROLE) {
+        redemptionEnabled = _status;
+        emit RedemptionStatusChanged(_status);
+    }
+
     // Emergency controls for regulatory compliance
-    function pause() external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function pause() external onlyRole(COMPLIANCE_ROLE) {
         _pause();
     }
 
-    function unpause() external onlyRole(DEFAULT_ADMIN_ROLE) {
+    function unpause() external onlyRole(COMPLIANCE_ROLE) {
         _unpause();
     }
 }
